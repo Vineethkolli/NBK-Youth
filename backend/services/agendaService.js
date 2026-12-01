@@ -193,7 +193,7 @@ const defineJobs = (agenda) => {
     const history = await NotificationHistory.findOneAndUpdate(
       { _id: historyId, status: 'pending' },
       { $set: { status: 'sending' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!history) return;
 
