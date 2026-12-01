@@ -1,15 +1,15 @@
-name: Mongodb Backup Daily
+name: MongoDB Backup Daily
 
 on:
   schedule:
-    # Runs daily at 2 AM IST
+    # Runs daily at 2 AM IST (20:30 UTC)
     - cron: '30 20 * * *'
-  workflow_dispatch: # allows manual trigger
+  workflow_dispatch:
 
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 180  # max allowed runtime 3 hours
+    timeout-minutes: 180
 
     steps:
       - name: Checkout repo
@@ -17,33 +17,38 @@ jobs:
 
       - name: Install MongoDB Database Tools
         run: |
-          wget -qO - https://www.mongodb.org/static/pgp/server-7.0.asc | sudo apt-key add -
-          echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-          sudo apt-get update
-          sudo apt-get install -y mongodb-database-tools
+          wget -q https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2404-x86_64-100.20.1.deb
+          sudo apt-get install -y ./mongodb-database-tools-ubuntu2404-x86_64-100.20.1.deb
+          mongodump --version
 
-      # Get current date in IST
       - name: Set backup date
         id: set-date
-        run: echo "backup_date=$(TZ='Asia/Kolkata' date +'%d-%m-%Y')" >> $GITHUB_OUTPUT
+        run: |
+          echo "backup_date=$(TZ='Asia/Kolkata' date +'%d-%m-%Y')" >> "$GITHUB_OUTPUT"
 
       # Dump MongoDB database
       - name: Dump MongoDB
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: |
-          BACKUP_DIR=backup-${{ steps.set-date.outputs.backup_date }}
-          mkdir -p $BACKUP_DIR
-          echo "Dumping MongoDB to $BACKUP_DIR ..."
+          BACKUP_DIR="backup-${{ steps.set-date.outputs.backup_date }}"
+          mkdir -p "$BACKUP_DIR"
+
+          echo "Starting MongoDB backup..."
           start_time=$(date +%s)
+
           mongodump --uri="$MONGO_URI" --out="$BACKUP_DIR"
+
           end_time=$(date +%s)
           duration=$((end_time - start_time))
-          echo "MongoDB dump completed in ${duration} seconds."
 
-      # Upload the backup as GitHub artifact
+          echo "MongoDB backup completed in ${duration} seconds."
+
+      # Upload backup as GitHub artifact
       - name: Upload Backup Artifact
         uses: actions/upload-artifact@v5
         with:
           name: mongodb-backup-${{ steps.set-date.outputs.backup_date }}
           path: backup-*
+          if-no-files-found: error
+          retention-days: 30
